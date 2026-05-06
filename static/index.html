@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Han Translation</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 24px;
+            line-height: 1.4;
+        }
+
+        textarea {
+            width: 860px;
+            max-width: 100%;
+            font-size: 15px;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+
+        button {
+            padding: 8px 12px;
+            margin-right: 6px;
+            margin-bottom: 6px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            cursor: not-allowed;
+            opacity: 0.65;
+        }
+
+        #output {
+            width: 860px;
+            max-width: 100%;
+            min-height: 320px;
+            border: 1px solid #999;
+            padding: 12px;
+            white-space: pre-wrap;
+            background: #fafafa;
+            box-sizing: border-box;
+        }
+
+        mark {
+            background: yellow;
+            padding: 1px 2px;
+        }
+
+        .panel {
+            margin-top: 16px;
+        }
+
+        .hint {
+            color: #555;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+
+<h2>Han Translation</h2>
+
+<p>
+    <button id="koreanRevisionMode">1. Korean Revision</button>
+    <button id="translateMode">2. Translate</button>
+    <button id="reviseMode">3. Revise English</button>
+    <button id="auditMode">4. Audit Translation</button>
+    <button id="finalizeMode">5. Final Copy-Ready Text</button>
+    <button id="copyBtn">Copy Output</button>
+    <button id="clearBtn">Clear</button>
+    <button id="downloadBtn">Download .txt</button>
+</p>
+
+<div id="koreanRevisionPanel" class="panel">
+    <h3>Step 1: Korean Revision</h3>
+    <p class="hint">Paste the Korean text first. Obvious typos, spacing, and punctuation issues will be checked before translation.</p>
+    <textarea id="koreanRevisionInput" rows="10" placeholder="Paste Korean text for correction check"></textarea>
+    <br><br>
+    <button id="koreanRevisionBtn">Revise Korean</button>
+    <button id="useCorrectedBtn">Use Corrected Korean for Translation</button>
+</div>
+
+<div id="translatePanel" class="panel" style="display:none;">
+    <h3>Step 2: Translate</h3>
+    <textarea id="translateInput" rows="10" placeholder="Paste Korean text here"></textarea>
+    <br><br>
+    <button id="translateBtn">Translate</button>
+</div>
+
+<div id="revisePanel" class="panel" style="display:none;">
+    <h3>Step 3: Revise English</h3>
+    <textarea id="reviseInput" rows="10" placeholder="Paste English translation here"></textarea>
+    <br><br>
+    <button id="reviseBtn">Revise</button>
+</div>
+
+<div id="auditPanel" class="panel" style="display:none;">
+    <h3>Step 4: Audit Translation</h3>
+
+    <h4>Korean Source</h4>
+    <textarea id="auditKoreanInput" rows="8" placeholder="Paste Korean source here"></textarea>
+
+    <h4>English Translation</h4>
+    <textarea id="auditEnglishInput" rows="8" placeholder="Paste English translation here"></textarea>
+    <br><br>
+    <button id="auditBtn">Audit</button>
+    <button id="useAuditForFinalBtn">Use Audit for Final Step</button>
+</div>
+
+<div id="finalizePanel" class="panel" style="display:none;">
+    <h3>Step 5: Final Copy-Ready Text</h3>
+    <p class="hint">This step applies the audit and prints only the final English text for copy/paste.</p>
+
+    <h4>Korean Source</h4>
+    <textarea id="finalKoreanInput" rows="8" placeholder="Paste Korean source here"></textarea>
+
+    <h4>Revised English Translation</h4>
+    <textarea id="finalEnglishInput" rows="8" placeholder="Paste revised English here"></textarea>
+
+    <h4>Audit Findings</h4>
+    <textarea id="finalAuditInput" rows="8" placeholder="Paste audit findings here, if available"></textarea>
+    <br><br>
+    <button id="finalizeBtn">Finalize Copy-Ready Text</button>
+</div>
+
+<h3>Output</h3>
+<div id="output"></div>
+
+<script>
+const output = document.getElementById("output");
+
+const koreanRevisionPanel = document.getElementById("koreanRevisionPanel");
+const translatePanel = document.getElementById("translatePanel");
+const revisePanel = document.getElementById("revisePanel");
+const auditPanel = document.getElementById("auditPanel");
+const finalizePanel = document.getElementById("finalizePanel");
+
+const koreanRevisionMode = document.getElementById("koreanRevisionMode");
+const translateMode = document.getElementById("translateMode");
+const reviseMode = document.getElementById("reviseMode");
+const auditMode = document.getElementById("auditMode");
+const finalizeMode = document.getElementById("finalizeMode");
+
+const koreanRevisionBtn = document.getElementById("koreanRevisionBtn");
+const useCorrectedBtn = document.getElementById("useCorrectedBtn");
+const translateBtn = document.getElementById("translateBtn");
+const reviseBtn = document.getElementById("reviseBtn");
+const auditBtn = document.getElementById("auditBtn");
+const useAuditForFinalBtn = document.getElementById("useAuditForFinalBtn");
+const finalizeBtn = document.getElementById("finalizeBtn");
+
+const copyBtn = document.getElementById("copyBtn");
+const clearBtn = document.getElementById("clearBtn");
+const downloadBtn = document.getElementById("downloadBtn");
+
+let lastCorrectedKorean = "";
+let lastAudit = "";
+let lastRevision = "";
+
+function showPanel(mode, clearOutput = true) {
+    koreanRevisionPanel.style.display = mode === "koreanRevision" ? "block" : "none";
+    translatePanel.style.display = mode === "translate" ? "block" : "none";
+    revisePanel.style.display = mode === "revise" ? "block" : "none";
+    auditPanel.style.display = mode === "audit" ? "block" : "none";
+    finalizePanel.style.display = mode === "finalize" ? "block" : "none";
+
+    if (clearOutput) {
+        output.innerText = "";
+    }
+}
+
+koreanRevisionMode.addEventListener("click", () => showPanel("koreanRevision"));
+translateMode.addEventListener("click", () => showPanel("translate"));
+reviseMode.addEventListener("click", () => showPanel("revise"));
+auditMode.addEventListener("click", () => showPanel("audit"));
+finalizeMode.addEventListener("click", () => showPanel("finalize"));
+
+function renderHighlightedRevision(htmlText) {
+    output.innerHTML = htmlText;
+}
+
+function renderPlainText(text) {
+    let safe = text || "";
+
+    safe = safe
+        .replaceAll("&", "&amp;")
+        .replaceAll("<i>", "%%%ITALIC_OPEN%%%")
+        .replaceAll("</i>", "%%%ITALIC_CLOSE%%%")
+        .replaceAll("<em>", "%%%ITALIC_OPEN%%%")
+        .replaceAll("</em>", "%%%ITALIC_CLOSE%%%")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll("%%%ITALIC_OPEN%%%", "<i>")
+        .replaceAll("%%%ITALIC_CLOSE%%%", "</i>")
+        .replaceAll("\n", "<br>");
+
+    output.innerHTML = safe;
+}
+
+function stripMarks(text) {
+    return text
+        .replaceAll("<mark>", "")
+        .replaceAll("</mark>", "");
+}
+
+function extractCorrectedKorean(text) {
+    const blocks = stripMarks(text).split("[Original]");
+    const correctedSentences = [];
+
+    for (const block of blocks) {
+        if (!block.includes("[Corrected]")) continue;
+
+        const parts = block.split("[Corrected]");
+        if (parts.length < 2) continue;
+
+        const corrected = parts[1].trim();
+        if (corrected) {
+            correctedSentences.push(corrected);
+        }
+    }
+
+    return correctedSentences.join(" ");
+}
+
+function extractEnglishOnly(translationText) {
+    return translationText
+        .split("[English]")
+        .map(x => x.trim())
+        .slice(1)
+        .join("\n\n");
+}
+
+async function postJSON(url, payload, button, outputKey, options = {}) {
+    button.disabled = true;
+    const originalText = button.innerText;
+    button.innerText = "Working...";
+    output.innerText = "Working...";
+
+    try {
+        const res = await fetch(url, {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(payload)
+        });
+
+        let data;
+        try {
+            data = await res.json();
+        } catch {
+            output.innerText = "Server returned a non-JSON response.";
+            return null;
+        }
+
+        if (!res.ok) {
+            output.innerText = data.detail || data.error || JSON.stringify(data, null, 2);
+            return null;
+        }
+
+        if (data[outputKey]) {
+            const result = data[outputKey];
+
+            if (options.renderAsHtml) {
+                renderHighlightedRevision(result);
+            } else {
+                renderPlainText(result);
+            }
+
+            return {result, data};
+        }
+
+        output.innerText = data.detail || data.error || JSON.stringify(data, null, 2) || "Unknown error.";
+        return null;
+
+    } catch (e) {
+        output.innerText = "Network or server error: " + e.message;
+        return null;
+    } finally {
+        button.disabled = false;
+        button.innerText = originalText;
+    }
+}
+
+koreanRevisionBtn.addEventListener("click", async function () {
+    const text = document.getElementById("koreanRevisionInput").value;
+
+    if (!text.trim()) {
+        alert("Please enter Korean text.");
+        return;
+    }
+
+    const response = await postJSON(
+        "/korean-revision",
+        {text},
+        koreanRevisionBtn,
+        "highlighted_revision",
+        {renderAsHtml: true}
+    );
+
+    if (response) {
+        const raw = response.data.raw_revision || response.data.revision || response.result;
+        lastCorrectedKorean = extractCorrectedKorean(raw);
+    }
+});
+
+useCorrectedBtn.addEventListener("click", function () {
+    if (!lastCorrectedKorean.trim()) {
+        alert("Run Korean Revision first.");
+        return;
+    }
+
+    document.getElementById("translateInput").value = lastCorrectedKorean;
+    showPanel("translate");
+});
+
+translateBtn.addEventListener("click", async function () {
+    const text = document.getElementById("translateInput").value;
+
+    if (!text.trim()) {
+        alert("Please enter Korean text.");
+        return;
+    }
+
+    const response = await postJSON("/translate", {text}, translateBtn, "translation");
+
+    if (response) {
+        const englishOnly = extractEnglishOnly(response.result);
+
+        document.getElementById("reviseInput").value = englishOnly || response.result;
+        document.getElementById("auditKoreanInput").value = text;
+
+        showPanel("revise");
+    }
+});
+
+reviseBtn.addEventListener("click", async function () {
+    const english_text = document.getElementById("reviseInput").value;
+
+    if (!english_text.trim()) {
+        alert("Please enter English text.");
+        return;
+    }
+
+    const response = await postJSON("/revise", {english_text}, reviseBtn, "revision");
+
+    if (response) {
+        lastRevision = response.result;
+        document.getElementById("auditEnglishInput").value = response.result;
+        document.getElementById("finalEnglishInput").value = response.result;
+        showPanel("audit",);
+    }
+});
+
+auditBtn.addEventListener("click", async function () {
+    const korean_text = document.getElementById("auditKoreanInput").value;
+    const english_text = document.getElementById("auditEnglishInput").value;
+
+    if (!korean_text.trim() || !english_text.trim()) {
+        alert("Please enter both Korean and English text.");
+        return;
+    }
+
+    const response = await postJSON("/audit", {korean_text, english_text}, auditBtn, "audit");
+
+    if (response) {
+        lastAudit = response.result;
+        document.getElementById("finalKoreanInput").value = korean_text;
+        document.getElementById("finalEnglishInput").value = english_text;
+        document.getElementById("finalAuditInput").value = response.result;
+    }
+});
+
+useAuditForFinalBtn.addEventListener("click", function () {
+    const korean_text = document.getElementById("auditKoreanInput").value;
+    const english_text = document.getElementById("auditEnglishInput").value;
+
+    if (!korean_text.trim() || !english_text.trim()) {
+        alert("Please enter both Korean and English text first.");
+        return;
+    }
+
+    document.getElementById("finalKoreanInput").value = korean_text;
+    document.getElementById("finalEnglishInput").value = english_text;
+    document.getElementById("finalAuditInput").value = lastAudit || output.innerText;
+    showPanel("finalize");
+});
+
+finalizeBtn.addEventListener("click", async function () {
+    const korean_text = document.getElementById("finalKoreanInput").value;
+    const revised_english_text = document.getElementById("finalEnglishInput").value;
+    const audit_findings = document.getElementById("finalAuditInput").value;
+
+    if (!korean_text.trim() || !revised_english_text.trim()) {
+        alert("Please enter both Korean source and revised English text.");
+        return;
+    }
+
+    await postJSON(
+        "/finalize",
+        {korean_text, revised_english_text, audit_findings},
+        finalizeBtn,
+        "final_text"
+    );
+});
+
+copyBtn.addEventListener("click", async function () {
+    if (!output.innerText.trim()) {
+        alert("There is no output to copy.");
+        return;
+    }
+
+    try {
+        await navigator.clipboard.write([
+            new ClipboardItem({
+                "text/html": new Blob([output.innerHTML], { type: "text/html" }),
+                "text/plain": new Blob([output.innerText], { type: "text/plain" })
+            })
+        ]);
+
+        alert("Copied with formatting.");
+    } catch (error) {
+        await navigator.clipboard.writeText(output.innerText);
+        alert("Copied as plain text.");
+    }
+});
+
+clearBtn.addEventListener("click", function () {
+    const shouldClear = confirm("Clear all input fields and output?");
+    if (!shouldClear) return;
+
+    const idsToClear = [
+        "koreanRevisionInput",
+        "translateInput",
+        "reviseInput",
+        "auditKoreanInput",
+        "auditEnglishInput",
+        "finalKoreanInput",
+        "finalEnglishInput",
+        "finalAuditInput"
+    ];
+
+    for (const id of idsToClear) {
+        const el = document.getElementById(id);
+        if (el) el.value = "";
+    }
+
+    output.innerText = "";
+    lastCorrectedKorean = "";
+    lastAudit = "";
+    lastRevision = "";
+    showPanel("koreanRevision", false);
+});
+
+downloadBtn.addEventListener("click", function () {
+    const text = output.innerText;
+
+    if (!text.trim()) {
+        alert("There is no output to download.");
+        return;
+    }
+
+    const blob = new Blob([text], {type: "text/plain;charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "han-translation-output.txt";
+    a.click();
+
+    URL.revokeObjectURL(url);
+});
+</script>
+
+</body>
+</html>
