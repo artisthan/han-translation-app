@@ -11,6 +11,43 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, field_validator
 from openai import OpenAI, RateLimitError, AuthenticationError, APIError, APITimeoutError
 
+from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
+import secrets
+import os
+
+app = FastAPI()
+
+security = HTTPBasic()
+
+USERNAME = os.getenv("APP_USERNAME")
+PASSWORD = os.getenv("APP_PASSWORD")
+
+
+def verify(credentials: HTTPBasicCredentials = Depends(security)):
+    correct_username = secrets.compare_digest(
+        credentials.username,
+        USERNAME
+    )
+
+    correct_password = secrets.compare_digest(
+        credentials.password,
+        PASSWORD
+    )
+
+    if not (correct_username and correct_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect username or password",
+            headers={"WWW-Authenticate": "Basic"},
+        )
+
+    return credentials.username
+
+
+@app.get("/")
+def protected_route(username: str = Depends(verify)):
+    return {"message": f"Hello, {username}"}
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
